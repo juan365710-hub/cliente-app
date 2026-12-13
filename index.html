@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e40af" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cobrix" />
+  <meta name="description" content="Cobrix: control de clientes, ventas, pagos mensuales, balance, avisos por WhatsApp y recibos en PDF." />
+  <title>Cobrix — Cobros y Recibos PDF</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Cabecera superior: COBRIX centrado en mayúsculas + tuerca a la derecha -->
+    <header class="topbar">
+      <h1 id="headerBusinessName" class="topbar-title">COBRIX</h1>
+      <button id="btnTopSettings" class="topbar-settings-btn" type="button" aria-label="Ajustes" title="Ajustes y sincronización">
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        <span id="cloudGearDot" class="cloud-gear-dot hidden"></span>
+      </button>
+    </header>
+
+    <!-- Banner con botón directo "Instalar en inicio" (se oculta solo cuando ya está instalada) -->
+    <div id="installHomeBanner" class="install-home-banner hidden" role="region" aria-label="Instalar aplicación">
+      <div class="install-home-left">
+        <span class="install-home-icon" aria-hidden="true">
+          <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/><path d="M12 7v6"/><path d="m9.5 10.5 2.5 2.5 2.5-2.5"/></svg>
+        </span>
+        <div class="install-home-text">
+          <strong>Llevá Cobrix en tu celular</strong>
+          <span>Agregala a tu pantalla de inicio</span>
+        </div>
+      </div>
+      <div class="install-home-actions">
+        <button id="btnInstallHomeMain" class="btn btn-primary btn-sm" type="button">Instalar en inicio</button>
+        <button id="btnDismissInstallBanner" class="install-dismiss-btn" type="button" aria-label="Ocultar aviso">
+          <svg class="svg-icon svg-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Banner de avisos del mes -->
+    <div id="overdueBanner" class="overdue-banner hidden" role="status">
+      <div class="overdue-banner-text">
+        <strong id="overdueBannerTitle">Tenés clientes con el mes cumplido</strong>
+        <span id="overdueBannerSub">Tocá para ver y enviarles WhatsApp</span>
+      </div>
+      <button id="btnGoToAlerts" class="btn btn-warning btn-sm" type="button">Ver avisos</button>
+    </div>
+
+    <!-- Contenido principal -->
+    <main class="main-content">
+      <!-- PESTAÑA 1: CLIENTES -->
+      <section id="tab-clients" class="tab-panel active" aria-label="Clientes">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">
+            <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </span>
+          <input
+            id="searchInput"
+            type="search"
+            class="search-input"
+            placeholder="Buscar cliente por nombre o celular..."
+            autocomplete="off"
+          />
+          <button id="btnClearSearch" class="search-clear hidden" type="button" aria-label="Limpiar búsqueda">
+            <svg class="svg-icon svg-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <div class="sketch-filters-layout" aria-label="Filtros de clientes">
+          <div class="sketch-select-box">
+            <span id="labelFilterStatus" class="sketch-select-label">Mostrar clientes</span>
+            <span class="sketch-chevron" aria-hidden="true">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+            <select id="filterStatusSelect" class="sketch-select-overlay" aria-label="Mostrar clientes">
+              <option value="default">Mostrar clientes</option>
+              <option value="all">Todos</option>
+              <option value="debt">Con saldo</option>
+              <option value="overdue">Pasó el mes</option>
+              <option value="paid">Saldados</option>
+            </select>
+          </div>
+
+          <div class="sketch-select-box">
+            <span id="labelSortOrder" class="sketch-select-label">Ordenar por</span>
+            <span class="sketch-chevron" aria-hidden="true">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+            <select id="sortOrderSelect" class="sketch-select-overlay" aria-label="Ordenar por">
+              <option value="default">Ordenar por</option>
+              <option value="desc">Descendente</option>
+              <option value="asc">Más antiguo</option>
+              <option value="debt_desc">Mayor saldo</option>
+              <option value="priority">Prioridad (avisos)</option>
+            </select>
+          </div>
+
+          <div class="sketch-select-box sketch-select-wide">
+            <span id="labelFilterMonth" class="sketch-select-label sketch-label-centered">Filtrar por mes</span>
+            <span class="sketch-chevron" aria-hidden="true">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </span>
+            <select id="filterMonthSelect" class="sketch-select-overlay" aria-label="Filtrar por mes">
+              <option value="">Filtrar por mes</option>
+            </select>
+            <input id="hiddenExactDateInput" type="date" class="sr-only-date" tabindex="-1" aria-hidden="true" />
+          </div>
+        </div>
+
+        <div class="mini-kpi-strip">
+          <div class="mini-kpi">
+            <span id="stripOwedLabel" class="mini-kpi-label">Te deben en total</span>
+            <strong id="stripTotalOwed" class="mini-kpi-value text-danger">$0</strong>
+          </div>
+          <div class="mini-kpi">
+            <span id="stripCollectedLabel" class="mini-kpi-label">Cobrado este mes</span>
+            <strong id="stripMonthCollected" class="mini-kpi-value text-success">$0</strong>
+          </div>
+        </div>
+
+        <div id="clientsList" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 2: AVISOS DEL MES -->
+      <section id="tab-alerts" class="tab-panel" aria-label="Avisos del mes">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Avisos de cobro mensual</h2>
+            <p class="section-desc">Clientes a los que ya se les cumplió el mes (o están por vencer) para mandarles mensaje.</p>
+          </div>
+        </div>
+
+        <div id="notifCard" class="info-card hidden">
+          <div>
+            <strong>Notificaciones en tu celular</strong>
+            <p class="text-muted">Activá los avisos para que la app te alerte al abrirla cuando pase un mes.</p>
+          </div>
+          <button id="btnEnableNotifs" class="btn btn-primary btn-sm" type="button">Activar avisos</button>
+        </div>
+
+        <div id="alertsList" class="cards-list"></div>
+      </section>
+
+      <!-- PESTAÑA 3: BALANCE -->
+      <section id="tab-balance" class="tab-panel" aria-label="Balance">
+        <div class="month-switcher">
+          <button id="btnPrevMonth" class="btn btn-ghost btn-icon" type="button" aria-label="Mes anterior">
+            <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="month-switcher-center">
+            <span class="month-label-kicker">Balance del mes</span>
+            <strong id="balanceMonthLabel" class="month-label-title">Diciembre 2026</strong>
+          </div>
+          <button id="btnNextMonth" class="btn btn-ghost btn-icon" type="button" aria-label="Mes siguiente">
+            <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Resumen en ruedas</h3>
+          <div id="balMainWheels" class="wheels-duo-grid"></div>
+        </div>
+
+        <div class="panel-block export-balance-panel">
+          <h3 class="block-title">Exportar balance (PDF o Excel)</h3>
+          <div class="export-mode-tabs" role="tablist" aria-label="Período para exportar">
+            <button type="button" class="exp-mode-btn active" data-exp-mode="month">Por mes</button>
+            <button type="button" class="exp-mode-btn" data-exp-mode="day">Por día</button>
+            <button type="button" class="exp-mode-btn" data-exp-mode="date">Por fecha</button>
+            <button type="button" class="exp-mode-btn" data-exp-mode="year">Por año</button>
+          </div>
+
+          <div id="expModeMonthWrap" class="export-period-inputs">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expMonthInput">Seleccionar mes</label>
+              <input id="expMonthInput" type="month" />
+            </div>
+          </div>
+
+          <div id="expModeDayWrap" class="export-period-inputs hidden">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expDayInput">Seleccionar día</label>
+              <input id="expDayInput" type="date" />
+            </div>
+          </div>
+
+          <div id="expModeDateWrap" class="export-period-inputs hidden">
+            <div class="form-row-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="expFromDate">Desde fecha</label>
+                <input id="expFromDate" type="date" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="expToDate">Hasta fecha</label>
+                <input id="expToDate" type="date" />
+              </div>
+            </div>
+          </div>
+
+          <div id="expModeYearWrap" class="export-period-inputs hidden">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="expYearSelect">Seleccionar año</label>
+              <select id="expYearSelect"></select>
+            </div>
+          </div>
+
+          <div id="expLivePreview" class="export-live-preview">
+            Cobrado en el período: $0 · Deuda total clientes: $0
+          </div>
+
+          <div class="btn-row-2">
+            <button id="btnExportBalancePdf" class="btn btn-primary" type="button">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              Exportar PDF
+            </button>
+            <button id="btnExportBalanceExcel" class="btn btn-success" type="button">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+              Exportar Excel
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Cobrado en el mes vs Lo que te deben</h3>
+          <div id="balCompareWheel" class="donut-panel"></div>
+        </div>
+
+        <div class="balance-secondary-row">
+          <div class="stat-box">
+            <span class="stat-box-label">Total vendido en el mes</span>
+            <strong id="balMonthSales" class="stat-box-value">$0</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">Con el mes vencido</span>
+            <strong id="balOverdueCount" class="stat-box-value text-danger">0 clientes</strong>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Cómo te pagaron en el mes</h3>
+          <div id="balMethodBreakdown" class="donut-panel"></div>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Estado de todos los clientes</h3>
+          <div id="balClientsWheel" class="donut-panel"></div>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Pagos recibidos en el mes</h3>
+          <div id="balMonthPaymentsList" class="compact-list"></div>
+        </div>
+
+        <div class="panel-block">
+          <h3 class="block-title">Quiénes te deben (mayor a menor)</h3>
+          <div id="balDebtorsList" class="compact-list"></div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 4: AJUSTES -->
+      <section id="tab-settings" class="tab-panel" aria-label="Ajustes">
+        <div class="panel-block cloud-sync-panel">
+          <div class="cloud-panel-header">
+            <div>
+              <h2 class="block-title" style="margin:0;">Base de datos y sincronización móvil</h2>
+              <p class="text-muted" style="margin-top:2px;">Conectado a tu proyecto Supabase para sincronizar PC y celular.</p>
+            </div>
+            <span id="cloudStatusPill" class="status-pill status-al_dia">Sin sesión</span>
+          </div>
+
+          <div id="cloudAuthBox">
+            <div class="segmented-control" style="margin:10px 0 12px;">
+              <button type="button" class="seg-btn active" data-cloud-auth-mode="login">Iniciar sesión</button>
+              <button type="button" class="seg-btn" data-cloud-auth-mode="signup">Crear mi cuenta</button>
+            </div>
+
+            <form id="cloudAuthForm">
+              <div class="form-group">
+                <label for="cloudEmail">Tu correo electrónico</label>
+                <input id="cloudEmail" type="email" placeholder="ejemplo@correo.com" autocomplete="email" required />
+              </div>
+              <div class="form-group">
+                <label for="cloudPassword">Contraseña (mín. 6 caracteres)</label>
+                <input id="cloudPassword" type="password" minlength="6" placeholder="••••••••" autocomplete="current-password" required />
+              </div>
+              <div id="cloudAuthMessage" class="cloud-auth-msg hidden"></div>
+              <button id="btnCloudAuthSubmit" type="submit" class="btn btn-primary btn-block">
+                Iniciar sesión y sincronizar
+              </button>
+            </form>
+            <small class="help-text" style="margin-top:8px;">
+              Entrá con este mismo correo y contraseña en tu celular y en Vercel para tener todos tus clientes sincronizados.
+            </small>
+          </div>
+
+          <div id="cloudConnectedBox" class="hidden">
+            <div class="cloud-account-box">
+              <div>
+                <span class="cloud-account-kicker">Cuenta sincronizada</span>
+                <strong id="cloudUserEmail">correo@ejemplo.com</strong>
+                <span id="cloudSyncDetailText" class="cloud-sync-detail">Listo para sincronizar</span>
+              </div>
+            </div>
+            <div class="btn-row-2">
+              <button id="btnCloudSyncNow" class="btn btn-primary" type="button">Sincronizar ahora</button>
+              <button id="btnCloudLogout" class="btn btn-outline" type="button">Cerrar sesión</button>
+            </div>
+          </div>
+
+          <div class="cloud-sql-toggle-row">
+            <button id="btnToggleSqlBox" class="btn btn-ghost btn-xs" type="button">
+              Ver / copiar código SQL para tablas de Supabase
+            </button>
+          </div>
+
+          <div id="cloudSqlHelperBox" class="cloud-sql-box hidden">
+            <strong>Paso único en Supabase (crear tablas):</strong>
+            <ol class="install-steps-ol" style="margin:6px 0 10px;">
+              <li>Tocá <b>"1. Copiar código SQL"</b>.</li>
+              <li>Tocá <b>"2. Abrir SQL Editor"</b>, pegalo y presioná <b>Run</b>.</li>
+            </ol>
+            <div class="btn-row-2" style="margin-top:0;">
+              <button id="btnCopySupaSql" class="btn btn-primary btn-sm" type="button">1. Copiar código SQL</button>
+              <a
+                class="btn btn-outline btn-sm"
+                href="https://supabase.com/dashboard/project/uswfqztxgbqzunttqnwl/sql/new"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                2. Abrir SQL Editor
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="settings-form">
+          <div class="panel-block">
+            <h2 class="block-title">Datos de tu negocio (para el recibo PDF)</h2>
+            <div class="form-group">
+              <label for="setBusinessName">Nombre de tu negocio o emprendimiento</label>
+              <input id="setBusinessName" type="text" placeholder="Ej. Tienda Juan / Indumentaria" required />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="setBusinessPhone">Tu teléfono / WhatsApp</label>
+                <input id="setBusinessPhone" type="tel" placeholder="Ej. 11 2233 4455" />
+              </div>
+              <div class="form-group">
+                <label for="setCurrencySymbol">Moneda</label>
+                <input id="setCurrencySymbol" type="text" maxlength="4" placeholder="$" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="setReceiptFooter">Mensaje al pie del recibo PDF</label>
+              <input id="setReceiptFooter" type="text" placeholder="¡Gracias por tu compra!" />
+            </div>
+          </div>
+
+          <div class="panel-block">
+            <h2 class="block-title">WhatsApp y Avisos</h2>
+            <div class="form-group">
+              <label for="setCountryCode">Código de país para WhatsApp (sin +)</label>
+              <input id="setCountryCode" type="tel" placeholder="549 (Argentina) / 521 (México) / 57 (Colombia)" />
+              <small class="help-text">Si el teléfono del cliente ya tiene +, se usa tal cual.</small>
+            </div>
+            <div class="form-group">
+              <label for="setWhatsappTemplate">Mensaje automático de cobro</label>
+              <textarea id="setWhatsappTemplate" rows="3"></textarea>
+              <small class="help-text">Podés usar: <code>{nombre}</code>, <code>{saldo}</code>, <code>{negocio}</code>, <code>{fecha}</code></small>
+            </div>
+            <div class="form-check-row">
+              <label for="setNotificationsEnabled">Activar recordatorio con notificación al abrir</label>
+              <input id="setNotificationsEnabled" type="checkbox" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">Guardar ajustes</button>
+        </form>
+
+        <div class="panel-block trash-panel">
+          <div class="trash-panel-header">
+            <h2 class="block-title" style="margin:0;">Papelera de reciclaje</h2>
+            <span id="trashCountBadge" class="tile-badge">0 clientes</span>
+          </div>
+          <p class="text-muted" style="margin-bottom:10px;">
+            Los clientes eliminados quedan acá hasta la fecha de borrado definitivo. Podés restaurarlos o cambiar la fecha cuando quieras.
+          </p>
+          <div class="form-group">
+            <label for="setTrashRetentionDays">Plazo por defecto para borrar clientes en papelera</label>
+            <select id="setTrashRetentionDays">
+              <option value="7">A los 7 días</option>
+              <option value="15">A los 15 días</option>
+              <option value="30">A los 30 días</option>
+              <option value="60">A los 60 días</option>
+              <option value="90">A los 90 días</option>
+              <option value="0">No borrar automático (solo manual)</option>
+            </select>
+          </div>
+          <div id="trashList" class="trash-list"></div>
+          <button id="btnEmptyTrash" class="btn btn-danger-outline btn-block hidden" type="button" style="margin-top:10px;">
+            Vaciar papelera definitivamente
+          </button>
+        </div>
+
+        <div class="panel-block">
+          <h2 class="block-title">Copia de seguridad en tu celular</h2>
+          <p class="text-muted">Guardá una copia de tus clientes para no perder nada si cambiás de teléfono.</p>
+          <div class="btn-row-2">
+            <button id="btnExportBackup" class="btn btn-outline" type="button">Descargar copia</button>
+            <label class="btn btn-outline file-btn">
+              Restaurar copia
+              <input id="inputImportBackup" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <h2 class="block-title">Pruebas y limpieza</h2>
+          <div class="btn-row-2">
+            <button id="btnLoadDemo" class="btn btn-ghost" type="button">Cargar 20 clientes de prueba</button>
+            <button id="btnResetAll" class="btn btn-danger-outline" type="button">Borrar todos los datos</button>
+          </div>
+        </div>
+
+        <div class="panel-block install-guide-card">
+          <h2 class="block-title">Instalar en pantalla de inicio</h2>
+          <button id="btnInstallPwa" class="btn btn-primary btn-block" type="button" style="margin-bottom:10px;">
+            <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            <span id="btnInstallPwaLabel">Instalar en inicio</span>
+          </button>
+          <ul class="guide-list">
+            <li><strong>Android (Chrome):</strong> tocá los 3 puntos arriba a la derecha y elegí <em>"Agregar a la pantalla principal"</em> o <em>"Instalar aplicación"</em>.</li>
+            <li><strong>iPhone (Safari):</strong> tocá el botón <em>Compartir</em> (cuadrado con flecha) y elegí <em>"Agregar a inicio"</em>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <!-- Botón flotante rápido en móvil -->
+    <button id="fabNewSale" class="fab" type="button" aria-label="Agregar cliente o venta">
+      <svg class="svg-icon svg-icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+    </button>
+
+    <!-- Barra de navegación inferior -->
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button class="nav-item active" data-tab="clients" type="button">
+        <span class="nav-icon" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </span>
+        <span class="nav-label">Clientes</span>
+      </button>
+      <button class="nav-item" data-tab="alerts" type="button">
+        <span class="nav-icon" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </span>
+        <span class="nav-label">Avisos</span>
+        <span id="navAlertsBadge" class="nav-badge hidden">0</span>
+      </button>
+      <button class="nav-item" data-tab="balance" type="button">
+        <span class="nav-icon" aria-hidden="true">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+        </span>
+        <span class="nav-label">Balance</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- VENTANITA AL TOCAR +: NUEVO CLIENTE O EXISTENTE -->
+  <div id="modalChoice" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="modalChoiceTitle">
+    <div class="modal-backdrop" data-close-modal="modalChoice"></div>
+    <div class="modal-dialog-card">
+      <div class="modal-header">
+        <h2 id="modalChoiceTitle">¿A quién le vendés?</h2>
+        <button class="btn-close" type="button" data-close-modal="modalChoice" aria-label="Cerrar">
+          <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="choice-grid">
+        <button id="btnChoiceNewClient" class="choice-card" type="button">
+          <span class="choice-icon choice-icon-blue">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </span>
+          <strong>Nuevo cliente</strong>
+          <span>Registrar cliente y su primera compra</span>
+        </button>
+        <button id="btnChoiceExistingClient" class="choice-card" type="button">
+          <span class="choice-icon choice-icon-green">
+            <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+          </span>
+          <strong>Cliente existente</strong>
+          <span id="choiceExistingHint">Buscar cliente guardado por nombre o celular</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NUEVA VENTA / CLIENTE -->
+  <div id="modalSale" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalSaleTitle">
+    <div class="modal-backdrop" data-close-modal="modalSale"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalSaleTitle">Nueva venta / cliente</h2>
+        <button class="btn-close" type="button" data-close-modal="modalSale" aria-label="Cerrar"><svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <form id="saleForm" class="modal-body">
+        <div id="saleClientModeWrap" class="form-group">
+          <label>Cliente</label>
+          <div class="segmented-control">
+            <button type="button" class="seg-btn active" data-client-mode="new">Cliente nuevo</button>
+            <button type="button" class="seg-btn" data-client-mode="existing">Ya es cliente</button>
+          </div>
+        </div>
+
+        <div id="existingClientWrap" class="form-group hidden">
+          <label for="saleExistingSearch">Buscar cliente por nombre o celular *</label>
+          <div class="search-wrap" style="margin-bottom:8px;">
+            <span class="search-icon" aria-hidden="true">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </span>
+            <input id="saleExistingSearch" type="search" class="search-input" placeholder="Escribí nombre o número de celular..." autocomplete="off" />
+          </div>
+          <input id="saleExistingClientId" type="hidden" />
+          <div id="saleExistingResults" class="existing-results-list"></div>
+        </div>
+
+        <div id="newClientFields">
+          <div class="form-group">
+            <label for="saleClientName">Nombre del cliente *</label>
+            <input id="saleClientName" type="text" placeholder="Ej. María González" required />
+          </div>
+          <div class="form-group">
+            <label for="saleClientPhone">Número de teléfono (WhatsApp) *</label>
+            <input id="saleClientPhone" type="tel" placeholder="Ej. 11 4567 8901" required />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="items-header">
+          <label>Productos que se llevó y precio *</label>
+          <button id="btnAddItemRow" type="button" class="btn btn-ghost btn-sm">+ Otro producto</button>
+        </div>
+        <div id="saleItemsContainer" class="sale-items-list"></div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="saleDate">Fecha de compra</label>
+            <input id="saleDate" type="date" required />
+          </div>
+          <div class="form-group">
+            <label for="salePaymentMethod">Cómo pagó</label>
+            <select id="salePaymentMethod"></select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="saleDeposit">Cuánto deja hoy ($)</label>
+            <input id="saleDeposit" type="number" min="0" step="0.01" placeholder="0" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="saleNextDueDate">Aviso próximo mes</label>
+            <input id="saleNextDueDate" type="date" />
+          </div>
+        </div>
+        <div class="quick-fill-row">
+          <button id="btnDepositZero" type="button" class="btn btn-ghost btn-xs">Deja $0 (todo al otro mes)</button>
+          <button id="btnDepositFull" type="button" class="btn btn-ghost btn-xs">Pagó el total</button>
+        </div>
+
+        <div class="live-summary-box">
+          <div class="summary-line">
+            <span>Total productos:</span>
+            <strong id="liveSaleTotal">$0</strong>
+          </div>
+          <div class="summary-line">
+            <span>Entrega hoy:</span>
+            <strong id="liveSaleDeposit" class="text-success">$0</strong>
+          </div>
+          <div class="summary-line summary-line-big">
+            <span>Saldo a pagar el otro mes:</span>
+            <strong id="liveSaleBalance" class="text-danger">$0</strong>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="submit" data-action="save" class="btn btn-outline">Guardar</button>
+          <button type="submit" data-action="save-pdf" class="btn btn-primary">Guardar y crear PDF</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR PAGO MENSUAL -->
+  <div id="modalPayment" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalPaymentTitle">
+    <div class="modal-backdrop" data-close-modal="modalPayment"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalPaymentTitle">Registrar pago del mes</h2>
+        <button class="btn-close" type="button" data-close-modal="modalPayment" aria-label="Cerrar"><svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <form id="paymentForm" class="modal-body">
+        <input id="payClientId" type="hidden" />
+        <input id="paySaleId" type="hidden" />
+
+        <div class="payment-client-banner">
+          <strong id="payClientName">Cliente</strong>
+          <span id="payCurrentBalance">Saldo actual: $0</span>
+        </div>
+
+        <div class="form-group">
+          <div class="label-with-action">
+            <label for="payAmount">Cuánto te paga hoy *</label>
+            <button id="btnPayFullBalance" type="button" class="btn btn-ghost btn-xs">Pagar todo el saldo</button>
+          </div>
+          <input id="payAmount" type="number" min="1" step="0.01" placeholder="Ej. 15000" required />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="payMethod">Cómo pagó</label>
+            <select id="payMethod"></select>
+          </div>
+          <div class="form-group">
+            <label for="payDate">Fecha del pago</label>
+            <input id="payDate" type="date" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="payNote">Seleccionar cuota o descripción</label>
+          <div id="payCuotasPicker" class="cuotas-picker-grid" role="group" aria-label="Seleccionar cuota o descripción">
+            <button type="button" class="cuota-chip" data-cuota="Cuota 1">Cuota 1</button>
+            <button type="button" class="cuota-chip" data-cuota="Cuota 2">Cuota 2</button>
+            <button type="button" class="cuota-chip" data-cuota="Cuota 3">Cuota 3</button>
+            <button type="button" class="cuota-chip" data-cuota="Cuota 4">Cuota 4</button>
+            <button type="button" class="cuota-chip" data-cuota="Cuota 5">Cuota 5</button>
+            <button type="button" class="cuota-chip" data-cuota="Cuota 6">Cuota 6</button>
+            <button type="button" class="cuota-chip cuota-chip-desc" data-cuota="__custom__">Descripción</button>
+          </div>
+          <input id="payNote" type="text" placeholder="Escribí una descripción del pago..." />
+        </div>
+
+        <div class="live-summary-box">
+          <div class="summary-line summary-line-big">
+            <span>Saldo que queda para el otro mes:</span>
+            <strong id="livePayNewBalance">$0</strong>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="submit" data-action="save" class="btn btn-outline">Guardar pago</button>
+          <button type="submit" data-action="save-pdf" class="btn btn-primary">Guardar y generar PDF</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DETALLE DEL CLIENTE -->
+  <div id="modalDetail" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalDetailTitle">
+    <div class="modal-backdrop" data-close-modal="modalDetail"></div>
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="modal-header">
+        <h2 id="modalDetailTitle">Detalle del cliente</h2>
+        <button class="btn-close" type="button" data-close-modal="modalDetail" aria-label="Cerrar"><svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="detailBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR DATOS DEL CLIENTE -->
+  <div id="modalEditClient" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalEditClientTitle">
+    <div class="modal-backdrop" data-close-modal="modalEditClient"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalEditClientTitle">Editar cliente</h2>
+        <button class="btn-close" type="button" data-close-modal="modalEditClient" aria-label="Cerrar"><svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <form id="editClientForm" class="modal-body">
+        <input id="editClientId" type="hidden" />
+        <div class="form-group">
+          <label for="editClientName">Nombre *</label>
+          <input id="editClientName" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="editClientPhone">Teléfono (WhatsApp) *</label>
+          <input id="editClientPhone" type="tel" required />
+        </div>
+        <div class="form-group">
+          <label for="editClientNotes">Notas</label>
+          <textarea id="editClientNotes" rows="2" placeholder="Ej. Paga los 10 de cada mes"></textarea>
+        </div>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-outline" data-close-modal="modalEditClient">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- VENTANITA DE CONFIRMACIÓN AL TOCAR EL BASURERITO -->
+  <div id="modalConfirmDelete" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="confirmDeleteTitle">
+    <div class="modal-backdrop" data-close-modal="modalConfirmDelete"></div>
+    <div class="delete-confirm-card">
+      <h2 id="confirmDeleteTitle" class="delete-confirm-title">¿Estás seguro que deseas eliminar?</h2>
+      <p id="confirmDeleteSubtitle" class="delete-confirm-subtitle">Se enviará a la papelera de reciclaje</p>
+      <label class="delete-permanent-row" for="chkDeletePermanent">
+        <input id="chkDeletePermanent" type="checkbox" />
+        <span>Eliminar permanentemente</span>
+      </label>
+      <button id="btnConfirmDeleteAction" class="delete-confirm-btn" type="button">Eliminar</button>
+    </div>
+  </div>
+
+  <!-- MODAL GUÍA PARA INSTALAR EN INICIO (iPhone / Android) -->
+  <div id="modalInstallGuide" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="installGuideTitle">
+    <div class="modal-backdrop" data-close-modal="modalInstallGuide"></div>
+    <div class="modal-dialog-card">
+      <div class="modal-header">
+        <h2 id="installGuideTitle">Instalar Cobrix en inicio</h2>
+        <button class="btn-close" type="button" data-close-modal="modalInstallGuide" aria-label="Cerrar">
+          <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="install-guide-modal-body">
+        <div id="installGuideIosBox" class="install-step-box">
+          <strong>En iPhone / iPad (Safari)</strong>
+          <ol class="install-steps-ol">
+            <li>Tocá el botón <b>Compartir</b> <span class="inline-icon-pill">↑</span> abajo en Safari.</li>
+            <li>Bajá y tocá <b>"Agregar a inicio"</b> y luego <b>"Agregar"</b>.</li>
+          </ol>
+        </div>
+        <div id="installGuideAndroidBox" class="install-step-box">
+          <strong>En Android (Chrome)</strong>
+          <ol class="install-steps-ol">
+            <li>Tocá el menú de <b>3 puntos (⋮)</b> arriba a la derecha.</li>
+            <li>Elegí <b>"Instalar aplicación"</b> o <b>"Agregar a la pantalla principal"</b>.</li>
+          </ol>
+        </div>
+        <button type="button" class="btn btn-primary btn-block" data-close-modal="modalInstallGuide">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SELECTOR DE COMPROBANTE PDF (UNIFICADO O INDIVIDUALES) -->
+  <div id="modalPdfChoice" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="modalPdfChoiceTitle">
+    <div class="modal-backdrop" data-close-modal="modalPdfChoice"></div>
+    <div class="modal-dialog-card pdf-choice-dialog">
+      <div class="modal-header">
+        <h2 id="modalPdfChoiceTitle">Comprobantes PDF</h2>
+        <button class="btn-close" type="button" data-close-modal="modalPdfChoice" aria-label="Cerrar">
+          <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="pdfChoiceBody" class="pdf-choice-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast de confirmación -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

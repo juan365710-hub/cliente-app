@@ -1,0 +1,9 @@
+{
+  "appId": "com.cobrix.app",
+  "appName": "Cobrix",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}

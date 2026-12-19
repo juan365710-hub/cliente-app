@@ -1,0 +1,20 @@
+{
+  "name": "cobrix-app",
+  "version": "1.0.0",
+  "description": "Cobrix — Gestión de clientes, cobros, avisos por WhatsApp, balance y recibos PDF/Excel",
+  "private": true,
+  "scripts": {
+    "prepare:www": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www/js',{recursive:true});for(const f of ['index.html','styles.css','manifest.webmanifest','sw.js','icon.svg','icon-180.png','icon-192.png','icon-512.png'])fs.copyFileSync(f,p.join('www',f));for(const f of fs.readdirSync('js'))fs.copyFileSync(p.join('js',f),p.join('www/js',f));\"",
+    "android:init": "npm run prepare:www && npx cap add android && npx cap sync android",
+    "ios:init": "npm run prepare:www && npx cap add ios && npx cap sync ios",
+    "sync": "npm run prepare:www && npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/ios": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}

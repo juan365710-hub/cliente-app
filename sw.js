@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cobrix-v22';
+const CACHE_NAME = 'cobrix-v23';
 const ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,19 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          ASSETS.map((url) =>
+            fetch(new Request(url, { cache: 'reload' })).then((response) => {
+              if (!response.ok) throw new Error(`No se pudo cargar ${url}`);
+              return cache.put(url, response);
+            })
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   );
 });
 

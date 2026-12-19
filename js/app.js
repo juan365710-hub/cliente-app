@@ -76,6 +76,12 @@ let cloudSyncState = 'idle'; // 'idle' | 'syncing' | 'synced' | 'offline' | 'mis
 let cloudSyncErrorText = '';
 let syncDebounceTimer = null;
 let syncInFlight = false;
+let pdfChoiceState = {
+  clientId: null,
+  highlightedSaleId: null,
+  targetPayment: null,
+  selectedSaleIds: new Set(),
+};
 
 // Utilidad de seguridad para texto en HTML
 function esc(value) {
@@ -219,6 +225,67 @@ function getLatestSale(client) {
   const active = client.sales.filter((s) => getSaleBalance(s) > 0);
   const pool = active.length > 0 ? active : client.sales;
   return [...pool].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+}
+
+function normalizePhoneKey(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  return digits.slice(-8);
+}
+
+function findDuplicateClientsFor(client) {
+  if (!client) return [];
+  const nameKey = normalizeSearch(client.name).trim();
+  const phoneKey = normalizePhoneKey(client.phone);
+  return state.clients.filter((c) => {
+    if (c.id === client.id) return false;
+    const sameName = Boolean(nameKey) && normalizeSearch(c.name).trim() === nameKey;
+    const samePhone = Boolean(phoneKey) && normalizePhoneKey(c.phone) === phoneKey;
+    return sameName || samePhone;
+  });
+}
+
+function findMatchingExistingClient(name, phone) {
+  const nameKey = normalizeSearch(name).trim();
+  const phoneKey = normalizePhoneKey(phone);
+  return (
+    state.clients.find((c) => {
+      const sameName = Boolean(nameKey) && normalizeSearch(c.name).trim() === nameKey;
+      const samePhone = Boolean(phoneKey) && normalizePhoneKey(c.phone) === phoneKey;
+      return sameName || samePhone;
+    }) || null
+  );
+}
+
+function mergeDuplicateClientsInto(primaryClientId) {
+  const primary = findClient(primaryClientId);
+  if (!primary) return null;
+  const duplicates = findDuplicateClientsFor(primary);
+  if (duplicates.length === 0) return primary;
+
+  if (!Array.isArray(primary.sales)) primary.sales = [];
+  const existingSaleIds = new Set(primary.sales.map((s) => s.id));
+
+  for (const dup of duplicates) {
+    if (!primary.phone && dup.phone) primary.phone = dup.phone;
+    if (dup.notes) {
+      primary.notes = primary.notes ? `${primary.notes} · ${dup.notes}` : dup.notes;
+    }
+    for (const s of dup.sales || []) {
+      if (!existingSaleIds.has(s.id)) {
+        primary.sales.push(s);
+        existingSaleIds.add(s.id);
+      }
+    }
+    queueRemoteClientDelete(dup.id);
+  }
+
+  const dupIds = new Set(duplicates.map((d) => d.id));
+  state.clients = state.clients.filter((c) => !dupIds.has(c.id));
+  primary.sales.sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : -1));
+  touchClient(primary);
+  persistAndRender();
+  return primary;
 }
 
 function openModal(modalId) {
@@ -599,9 +666,10 @@ function renderClientsTab(todayIso, cur) {
                   ? `<button class="btn btn-primary btn-sm" type="button" data-action="open-payment" data-client-id="${esc(client.id)}" data-sale-id="${esc(latestSale.id)}">${ICONS.dollar} Pago</button>`
                   : ''
               }
+              <button class="btn btn-outline btn-sm" type="button" data-action="new-sale-for-client" data-client-id="${esc(client.id)}">${ICONS.plus} Compra</button>
               ${
                 latestSale
-                  ? `<button class="btn btn-outline btn-sm" type="button" data-action="pdf-client" data-client-id="${esc(client.id)}">${ICONS.pdf} ${salesCount > 1 ? 'PDFs' : 'PDF'}</button>`
+                  ? `<button class="btn btn-outline btn-sm" type="button" data-action="pdf-client" data-client-id="${esc(client.id)}">${ICONS.pdf} ${salesCount > 1 ? `PDF / Unificar (${salesCount})` : 'Recibo PDF'}</button>`
                   : ''
               }
               <button class="btn btn-whatsapp btn-sm" type="button" data-action="whatsapp-client" data-client-id="${esc(client.id)}">${ICONS.whatsapp} WhatsApp</button>
@@ -683,6 +751,9 @@ function renderAlertsTab(todayIso, cur) {
             </button>
             <button class="btn btn-primary btn-sm" type="button" data-action="open-payment" data-client-id="${esc(client.id)}" data-sale-id="${esc(sale.id)}">
               ${ICONS.dollar} Registrar pago
+            </button>
+            <button class="btn btn-outline btn-sm" type="button" data-action="pdf-sale" data-client-id="${esc(client.id)}" data-sale-id="${esc(sale.id)}">
+              ${ICONS.pdf} ${(client.sales || []).length > 1 ? 'PDF / Unificar' : 'Recibo PDF'}
             </button>
           </div>
         </article>
@@ -1191,19 +1262,41 @@ function renderExistingClientsList(filterText = '') {
 
   if (!query) {
     const preselected = selectedId ? findClient(selectedId) : null;
-    if (!preselected) {
+    const recentList = [...state.clients]
+      .sort((a, b) => {
+        if (preselected && a.id === preselected.id) return -1;
+        if (preselected && b.id === preselected.id) return 1;
+        const da = getClientLatestDate(a);
+        const db = getClientLatestDate(b);
+        if (da !== db) return da > db ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      })
+      .slice(0, 20);
+
+    if (recentList.length === 0) {
       container.innerHTML = '';
       return;
     }
-    container.innerHTML = `
-      <button type="button" class="existing-client-option selected" data-pick-existing="${esc(preselected.id)}">
-        <div>
-          <strong>${esc(preselected.name)}</strong>
-          <small>${esc(preselected.phone || 'Sin celular')}</small>
-        </div>
-        <span>Seleccionado</span>
-      </button>
-    `;
+
+    if (!preselected) {
+      hiddenInput.value = recentList[0].id;
+    }
+
+    const currentSelected = hiddenInput.value;
+    container.innerHTML = recentList
+      .map((c) => {
+        const isSelected = c.id === currentSelected;
+        return `
+          <button type="button" class="existing-client-option ${isSelected ? 'selected' : ''}" data-pick-existing="${esc(c.id)}">
+            <div>
+              <strong>${esc(c.name)}</strong>
+              <small>${esc(c.phone || 'Sin celular')}</small>
+            </div>
+            <span>${isSelected ? 'Seleccionado' : 'Elegir'}</span>
+          </button>
+        `;
+      })
+      .join('');
     return;
   }
 
@@ -1468,12 +1561,25 @@ function renderDetailModal(clientId) {
                 ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-payment" data-client-id="${esc(client.id)}" data-sale-id="${esc(sale.id)}">${ICONS.dollar} Registrar pago</button>`
                 : ''
             }
-            <button type="button" class="btn btn-outline btn-sm" data-action="pdf-sale" data-client-id="${esc(client.id)}" data-sale-id="${esc(sale.id)}">${ICONS.pdf} Recibo PDF</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="pdf-sale" data-client-id="${esc(client.id)}" data-sale-id="${esc(sale.id)}">${ICONS.pdf} ${(client.sales || []).length > 1 ? 'Recibo PDF / Unificar' : 'Recibo PDF'}</button>
           </div>
         </div>
       `;
     })
     .join('');
+
+  const duplicates = findDuplicateClientsFor(client);
+  const dupSalesCount = duplicates.reduce((sum, d) => sum + (d.sales?.length || 0), 0);
+  const duplicateBannerHtml =
+    duplicates.length > 0
+      ? `<div class="pdf-merge-notice">
+          <strong>Detectamos ${duplicates.length === 1 ? 'otra ficha' : `${duplicates.length} otras fichas`} de este mismo cliente (${dupSalesCount} ${dupSalesCount === 1 ? 'compra' : 'compras'})</strong>
+          <p>Podés unirlas en una sola cuenta para unificar todos sus recibos en un único PDF.</p>
+          <button type="button" class="btn btn-warning btn-sm" data-action="merge-duplicate-clients" data-client-id="${esc(client.id)}">
+            Unir compras de "${esc(client.name)}" en una sola cuenta
+          </button>
+        </div>`
+      : '';
 
   document.getElementById('detailBody').innerHTML = `
     <div class="detail-header-card">
@@ -1505,15 +1611,18 @@ function renderDetailModal(clientId) {
       </div>
 
       <div class="client-card-actions" style="margin-top:12px;">
+        <button type="button" class="btn btn-outline btn-sm" data-action="new-sale-for-client" data-client-id="${esc(client.id)}">${ICONS.plus} Nueva compra</button>
         <button type="button" class="btn btn-whatsapp btn-sm" data-action="whatsapp-client" data-client-id="${esc(client.id)}">${ICONS.whatsapp} WhatsApp</button>
         ${client.phone ? `<a class="btn btn-outline btn-sm" href="tel:${esc(client.phone)}">${ICONS.phone} Llamar</a>` : ''}
         ${
           (client.sales || []).length > 1
-            ? `<button type="button" class="btn btn-primary btn-sm" data-action="pdf-unified-all" data-client-id="${esc(client.id)}">${ICONS.pdf} PDF Unificado</button>`
+            ? `<button type="button" class="btn btn-primary btn-sm" data-action="pdf-client" data-client-id="${esc(client.id)}">${ICONS.pdf} Unificar PDF (${client.sales.length})</button>`
             : ''
         }
       </div>
     </div>
+
+    ${duplicateBannerHtml}
 
     ${salesHtml || '<p class="text-muted">Este cliente no tiene compras registradas.</p>'}
   `;
@@ -1526,17 +1635,20 @@ function openDetailModal(clientId) {
 
 /* ==================== ACCIONES PDF Y WHATSAPP ==================== */
 
-async function triggerUnifiedPdf(clientId, mode = 'all') {
+async function triggerUnifiedPdf(clientId, modeOrIds = 'all') {
   const client = findClient(clientId);
   if (!client || !Array.isArray(client.sales) || client.sales.length === 0) return;
 
-  const salesToUse =
-    mode === 'active'
-      ? client.sales.filter((s) => getSaleBalance(s) > 0)
-      : client.sales;
+  let salesToUse = client.sales;
+  if (Array.isArray(modeOrIds)) {
+    const idSet = new Set(modeOrIds);
+    salesToUse = client.sales.filter((s) => idSet.has(s.id));
+  } else if (modeOrIds === 'active') {
+    salesToUse = client.sales.filter((s) => getSaleBalance(s) > 0);
+  }
 
   if (salesToUse.length === 0) {
-    showToast('No hay compras con saldo pendiente para unificar');
+    showToast('No hay compras seleccionadas para unificar');
     return;
   }
 
@@ -1551,33 +1663,91 @@ async function triggerUnifiedPdf(clientId, mode = 'all') {
   }
 }
 
-function openPdfChoiceModal(clientId, highlightedSaleId = null) {
-  const client = findClient(clientId);
-  if (!client || !Array.isArray(client.sales) || client.sales.length === 0) return;
-
-  if (client.sales.length === 1) {
-    triggerSalePdf(client.id, client.sales[0].id);
-    return;
-  }
+function renderPdfChoiceModalContent() {
+  const client = findClient(pdfChoiceState.clientId);
+  if (!client) return;
 
   const cur = state.settings.currencySymbol || '$';
-  const summary = getClientSummary(client, toIsoDate());
-  const activeSales = client.sales.filter((s) => getSaleBalance(s) > 0);
-  const hasMixedSettledAndActive = activeSales.length > 0 && activeSales.length < client.sales.length;
+  const sales = Array.isArray(client.sales) ? client.sales : [];
+  const duplicates = findDuplicateClientsFor(client);
+  const dupSalesCount = duplicates.reduce((n, d) => n + (d.sales?.length || 0), 0);
 
   document.getElementById('modalPdfChoiceTitle').textContent = `PDF — ${client.name}`;
 
-  const sortedSales = [...client.sales].sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : -1));
+  const duplicateCardHtml =
+    duplicates.length > 0
+      ? `<div class="pdf-merge-notice">
+          <strong>Detectamos ${duplicates.length === 1 ? 'otra ficha' : `${duplicates.length} otras fichas`} de ${esc(client.name)} (${dupSalesCount} ${dupSalesCount === 1 ? 'compra más' : 'compras más'})</strong>
+          <p>Uní las cuentas para juntar todas sus compras y descargar un solo PDF unificado.</p>
+          <button type="button" class="btn btn-warning btn-sm btn-block" data-action="merge-and-unify-pdf" data-client-id="${esc(client.id)}">
+            Unir cuentas de ${esc(client.name)} y ver opción de PDF Unificado
+          </button>
+        </div>`
+      : '';
+
+  if (sales.length <= 1) {
+    const singleSale = sales[0];
+    document.getElementById('pdfChoiceBody').innerHTML = `
+      ${duplicateCardHtml}
+      ${
+        singleSale
+          ? `<button type="button" class="btn btn-outline btn-block" data-action="pdf-sale-from-choice" data-client-id="${esc(client.id)}" data-sale-id="${esc(singleSale.id)}">
+              ${ICONS.pdf} Descargar recibo individual (N° ${esc(singleSale.receiptNumber || '-')})
+            </button>`
+          : '<p class="text-muted">Este cliente no tiene compras registradas.</p>'
+      }
+    `;
+    return;
+  }
+
+  // Limpiar selecciones huérfanas
+  const validIdSet = new Set(sales.map((s) => s.id));
+  for (const id of Array.from(pdfChoiceState.selectedSaleIds)) {
+    if (!validIdSet.has(id)) pdfChoiceState.selectedSaleIds.delete(id);
+  }
+
+  const sortedSales = [...sales].sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : -1));
+  const activeSales = sortedSales.filter((s) => getSaleBalance(s) > 0);
+  const selectedSales = sortedSales.filter((s) => pdfChoiceState.selectedSaleIds.has(s.id));
+
+  let selectedBalance = 0;
+  for (const s of selectedSales) {
+    selectedBalance += getSaleBalance(s);
+  }
+
+  const showQuickButtons =
+    sortedSales.length > 2 || (activeSales.length >= 2 && activeSales.length < sortedSales.length);
+
+  const quickSelectHtml = showQuickButtons
+    ? `<div class="pdf-quick-select-row">
+        <button type="button" class="btn btn-outline btn-xs" data-action="pdf-select-all">Todas (${sortedSales.length})</button>
+        ${
+          activeSales.length >= 2
+            ? `<button type="button" class="btn btn-outline btn-xs" data-action="pdf-select-active">Solo con saldo (${activeSales.length})</button>`
+            : ''
+        }
+      </div>`
+    : '';
+
   const individualRowsHtml = sortedSales
     .map((sale) => {
+      const total = getSaleTotal(sale);
       const bal = getSaleBalance(sale);
       const itemsText = (sale.items || []).map((i) => i.description).join(', ') || 'Compra';
-      const isHighlighted = sale.id === highlightedSaleId;
+      const isHighlighted = sale.id === pdfChoiceState.highlightedSaleId;
+      const isSelected = pdfChoiceState.selectedSaleIds.has(sale.id);
       return `
         <div class="pdf-individual-row" style="${isHighlighted ? 'border-color:var(--primary);background:#eff6ff;' : ''}">
+          <input
+            type="checkbox"
+            class="pdf-sale-checkbox"
+            data-pdf-toggle-sale="${esc(sale.id)}"
+            ${isSelected ? 'checked' : ''}
+            aria-label="Incluir Recibo N° ${esc(sale.receiptNumber || '-')}"
+          />
           <div class="pdf-individual-info">
             <strong>Recibo N° ${esc(sale.receiptNumber || '-')} · ${esc(formatDateShort(sale.date))}${isHighlighted ? ' (Reciente)' : ''}</strong>
-            <span>${esc(itemsText)} · ${bal > 0 ? `Saldo ${formatMoney(bal, cur)}` : 'Saldado'}</span>
+            <span>${esc(itemsText)} · Total ${esc(formatMoney(total, cur))} · ${bal > 0 ? `Saldo ${esc(formatMoney(bal, cur))}` : 'Saldado'}</span>
           </div>
           <button
             type="button"
@@ -1586,7 +1756,7 @@ function openPdfChoiceModal(clientId, highlightedSaleId = null) {
             data-client-id="${esc(client.id)}"
             data-sale-id="${esc(sale.id)}"
           >
-            ${ICONS.pdf} Individual
+            ${ICONS.pdf} Solo este
           </button>
         </div>
       `;
@@ -1594,37 +1764,50 @@ function openPdfChoiceModal(clientId, highlightedSaleId = null) {
     .join('');
 
   document.getElementById('pdfChoiceBody').innerHTML = `
+    ${duplicateCardHtml}
     <div class="pdf-unified-card">
-      <div class="pdf-unified-card-title">Unificar comprobantes en un solo PDF</div>
+      <div class="pdf-unified-card-title">Unificar recibos en un solo PDF</div>
       <p class="pdf-unified-card-sub">
-        Junta las ${client.sales.length} compras, entregas y pagos en un único resumen (Saldo total: <b>${esc(formatMoney(summary.totalBalance, cur))}</b>), manteniendo los comprobantes individuales.
+        Marcá abajo las compras que querés juntar (${selectedSales.length} de ${sortedSales.length} seleccionadas · Saldo unificado: <b>${esc(formatMoney(selectedBalance, cur))}</b>).
       </p>
+      ${quickSelectHtml}
       <button
         type="button"
         class="btn btn-primary btn-block"
-        data-action="pdf-unified-all"
+        data-action="pdf-unified-selected"
         data-client-id="${esc(client.id)}"
+        ${selectedSales.length < 2 ? 'disabled' : ''}
       >
-        ${ICONS.pdf} Descargar Comprobante Unificado (${client.sales.length} compras)
+        ${ICONS.pdf} ${selectedSales.length >= 2 ? `Descargar PDF Unificado (${selectedSales.length} compras)` : 'Marcá al menos 2 compras para unificar'}
       </button>
-      ${
-        hasMixedSettledAndActive && activeSales.length >= 1
-          ? `<button
-              type="button"
-              class="btn btn-outline btn-sm btn-block"
-              data-action="pdf-unified-active"
-              data-client-id="${esc(client.id)}"
-            >
-              ${ICONS.pdf} Unificar solo compras con saldo (${activeSales.length})
-            </button>`
-          : ''
-      }
     </div>
 
-    <div class="pdf-individual-section-label">Comprobantes individuales (${client.sales.length})</div>
+    <div class="pdf-individual-section-label">Seleccionar compras o descargar recibo individual (${sortedSales.length})</div>
     <div class="pdf-individual-list">${individualRowsHtml}</div>
   `;
+}
 
+function openPdfChoiceModal(clientId, highlightedSaleId = null, targetPayment = null) {
+  const client = findClient(clientId);
+  if (!client) return;
+  const sales = Array.isArray(client.sales) ? client.sales : [];
+  const duplicates = findDuplicateClientsFor(client);
+
+  if (sales.length <= 1 && duplicates.length === 0) {
+    if (sales.length === 1) {
+      triggerSalePdf(client.id, sales[0].id, targetPayment);
+    }
+    return;
+  }
+
+  pdfChoiceState = {
+    clientId: client.id,
+    highlightedSaleId,
+    targetPayment,
+    selectedSaleIds: new Set(sales.map((s) => s.id)),
+  };
+
+  renderPdfChoiceModalContent();
   openModal('modalPdfChoice');
 }
 
@@ -1921,15 +2104,26 @@ function setupEventListeners() {
         showToast('Ingresá el nombre del cliente');
         return;
       }
-      targetClient = {
-        id: generateId('cli'),
-        name,
-        phone,
-        notes: '',
-        createdAt: saleDate,
-        sales: [],
-      };
-      state.clients.unshift(targetClient);
+      const existingMatch = findMatchingExistingClient(name, phone);
+      if (
+        existingMatch &&
+        confirm(
+          `Ya existe el cliente "${existingMatch.name}".\n\n¿Querés sumar esta nueva compra a su cuenta para poder unificar los recibos PDF?`
+        )
+      ) {
+        targetClient = existingMatch;
+        if (!targetClient.phone && phone) targetClient.phone = phone;
+      } else {
+        targetClient = {
+          id: generateId('cli'),
+          name,
+          phone,
+          notes: '',
+          createdAt: saleDate,
+          sales: [],
+        };
+        state.clients.unshift(targetClient);
+      }
     }
 
     const receiptNo = state.nextReceiptNumber++;
@@ -1964,7 +2158,7 @@ function setupEventListeners() {
     showToast('Venta guardada correctamente');
 
     if (submitAction === 'save-pdf') {
-      if (targetClient.sales.length > 1) {
+      if ((targetClient.sales || []).length > 1 || findDuplicateClientsFor(targetClient).length > 0) {
         openPdfChoiceModal(targetClient.id, newSale.id);
       } else {
         await triggerSalePdf(targetClient.id, newSale.id);
@@ -2038,8 +2232,8 @@ function setupEventListeners() {
     showToast('Pago registrado');
 
     if (submitAction === 'save-pdf') {
-      if ((client.sales || []).length > 1) {
-        openPdfChoiceModal(client.id, sale.id);
+      if ((client.sales || []).length > 1 || findDuplicateClientsFor(client).length > 0) {
+        openPdfChoiceModal(client.id, sale.id, newPayment);
       } else {
         await triggerSalePdf(client.id, sale.id, newPayment);
       }
@@ -2091,10 +2285,54 @@ function setupEventListeners() {
     } else if (action === 'pdf-unified-active' && clientId) {
       closeModal('modalPdfChoice');
       triggerUnifiedPdf(clientId, 'active');
+    } else if (action === 'pdf-unified-selected' && clientId) {
+      const ids = Array.from(pdfChoiceState.selectedSaleIds);
+      if (ids.length < 2) {
+        showToast('Seleccioná al menos 2 compras para unificar');
+        return;
+      }
+      closeModal('modalPdfChoice');
+      triggerUnifiedPdf(clientId, ids);
+    } else if (action === 'pdf-select-all') {
+      const cli = findClient(pdfChoiceState.clientId);
+      if (!cli) return;
+      pdfChoiceState.selectedSaleIds = new Set((cli.sales || []).map((s) => s.id));
+      renderPdfChoiceModalContent();
+    } else if (action === 'pdf-select-active') {
+      const cli = findClient(pdfChoiceState.clientId);
+      if (!cli) return;
+      pdfChoiceState.selectedSaleIds = new Set(
+        (cli.sales || []).filter((s) => getSaleBalance(s) > 0).map((s) => s.id)
+      );
+      renderPdfChoiceModalContent();
     } else if (action === 'pdf-sale-from-choice' && clientId && saleId) {
-      triggerSalePdf(clientId, saleId);
+      const pay =
+        pdfChoiceState.clientId === clientId && pdfChoiceState.highlightedSaleId === saleId
+          ? pdfChoiceState.targetPayment
+          : null;
+      closeModal('modalPdfChoice');
+      triggerSalePdf(clientId, saleId, pay);
     } else if (action === 'pdf-sale' && clientId && saleId) {
-      triggerSalePdf(clientId, saleId);
+      const cli = findClient(clientId);
+      if (cli && ((cli.sales || []).length > 1 || findDuplicateClientsFor(cli).length > 0)) {
+        openPdfChoiceModal(clientId, saleId);
+      } else {
+        triggerSalePdf(clientId, saleId);
+      }
+    } else if (action === 'merge-duplicate-clients' && clientId) {
+      const merged = mergeDuplicateClientsInto(clientId);
+      if (merged) {
+        showToast(`Compras de "${merged.name}" unidas en una sola cuenta`);
+        if (!document.getElementById('modalDetail').classList.contains('hidden')) {
+          renderDetailModal(merged.id);
+        }
+      }
+    } else if (action === 'merge-and-unify-pdf' && clientId) {
+      const merged = mergeDuplicateClientsInto(clientId);
+      if (merged) {
+        showToast(`Compras unidas (${merged.sales.length} compras)`);
+        openPdfChoiceModal(merged.id, pdfChoiceState.highlightedSaleId, pdfChoiceState.targetPayment);
+      }
     } else if (action === 'whatsapp-client' && clientId) {
       triggerWhatsApp(clientId);
     } else if (action === 'whatsapp-sale' && clientId && saleId) {
@@ -2526,14 +2764,44 @@ function setupEventListeners() {
     updateInstallUiState();
   });
 
+  // Checkboxes de selección de compras en el modal de PDF Unificado
+  document.getElementById('pdfChoiceBody')?.addEventListener('change', (e) => {
+    const chk = e.target.closest('[data-pdf-toggle-sale]');
+    if (!chk) return;
+    const saleId = chk.dataset.pdfToggleSale;
+    if (chk.checked) {
+      pdfChoiceState.selectedSaleIds.add(saleId);
+    } else {
+      pdfChoiceState.selectedSaleIds.delete(saleId);
+    }
+    renderPdfChoiceModalContent();
+  });
+
   updateInstallUiState();
 }
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('Service Worker no registrado:', err);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      refreshing = true;
+      window.location.reload();
     });
+
+    navigator.serviceWorker
+      .register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch((err) => {
+        console.warn('Service Worker no registrado:', err);
+      });
   }
 }
 

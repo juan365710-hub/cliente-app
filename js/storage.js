@@ -112,7 +112,22 @@ export function createDemoClients() {
 
   const specs = [
     // Vencidos (pasó el mes y deben saldo)
-    { name: 'María González', phone: '11 4567 8901', days: 38, method: 'Efectivo', items: [['Juego de sábanas Queen', 1, 45000], ['Almohadas viscoelásticas', 2, 15000]], payments: [[38, 25000, true]] },
+    {
+      name: 'María González',
+      phone: '11 4567 8901',
+      days: 38,
+      method: 'Efectivo',
+      items: [['Juego de sábanas Queen', 1, 45000], ['Almohadas viscoelásticas', 2, 15000]],
+      payments: [[38, 25000, true]],
+      extraSales: [
+        {
+          days: 12,
+          method: 'Transferencia',
+          items: [['Toallón hotelero bordado', 2, 16000]],
+          payments: [[12, 12000, true]],
+        },
+      ],
+    },
     { name: 'Carlos Fernández', phone: '11 3344 5566', days: 65, method: 'Transferencia', items: [['Zapatillas urbanas talle 42', 1, 68000]], payments: [[65, 20000, true], [34, 20000, false]] },
     { name: 'Roberto Sosa', phone: '351 445 8899', days: 42, method: 'Efectivo', items: [['Campera abrigo hombre', 1, 82000]], payments: [[42, 30000, true]] },
     { name: 'Valeria Quiroga', phone: '261 556 7788', days: 70, method: 'Mercado Pago / Billetera', items: [['Acolchado 2 plazas', 1, 64000], ['Cortinas blackout', 1, 28000]], payments: [[70, 32000, true], [36, 20000, false]] },
@@ -121,7 +136,22 @@ export function createDemoClients() {
 
     // Con saldo pero dentro del mes
     { name: 'Lucía Ramírez', phone: '11 6789 1234', days: 10, method: 'Mercado Pago / Billetera', items: [['Campera impermeable', 1, 52000]], payments: [[10, 22000, true]] },
-    { name: 'Juan Ortiz', phone: '383 450 6379', days: 2, method: 'Efectivo', items: [['Camisa lino blanca', 1, 25000], ['Remera algodón', 1, 15000]], payments: [[2, 15000, true]] },
+    {
+      name: 'Juan Ortiz',
+      phone: '383 450 6379',
+      days: 2,
+      method: 'Efectivo',
+      items: [['Camisa lino blanca', 1, 25000], ['Remera algodón', 1, 15000]],
+      payments: [[2, 15000, true]],
+      extraSales: [
+        {
+          days: 0,
+          method: 'Transferencia',
+          items: [['Pantalón chino beige', 1, 38000]],
+          payments: [[0, 10000, true]],
+        },
+      ],
+    },
     { name: 'Sofía Medina', phone: '11 2233 9988', days: 5, method: 'Transferencia', items: [['Sandalias cuero', 1, 48000]], payments: [[5, 20000, true]] },
     { name: 'Martín Acosta', phone: '341 512 3490', days: 14, method: 'Tarjeta de Débito', items: [['Buzo canguro', 1, 36000], ['Jogging deportivo', 1, 28000]], payments: [[14, 34000, true]] },
     { name: 'Florencia Molina', phone: '11 7744 2211', days: 40, method: 'Transferencia', items: [['Vestido fiesta', 1, 74000]], payments: [[40, 24000, true], [8, 25000, false]] },
@@ -140,17 +170,35 @@ export function createDemoClients() {
 
   let receiptCounter = 1001;
 
-  return specs.map((sp) => {
+  const buildSale = (saleSpec) => {
     const saleReceipt = receiptCounter++;
-    const payments = sp.payments.map(([pDays, amount, isInitial]) => ({
+    const payments = (saleSpec.payments || []).map(([pDays, amount, isInitial]) => ({
       id: generateId('pag'),
       receiptNumber: isInitial ? saleReceipt : receiptCounter++,
       date: daysAgo(pDays),
       amount,
-      method: sp.method,
+      method: saleSpec.method,
       isInitial,
       note: isInitial ? 'Entrega inicial' : 'Pago mensual',
     }));
+
+    return {
+      id: generateId('vta'),
+      receiptNumber: saleReceipt,
+      date: daysAgo(saleSpec.days),
+      paymentMethod: saleSpec.method,
+      items: (saleSpec.items || []).map(([description, quantity, unitPrice]) => ({
+        description,
+        quantity,
+        unitPrice,
+      })),
+      payments,
+      lastReminderSentAt: null,
+    };
+  };
+
+  return specs.map((sp) => {
+    const sales = [buildSale(sp), ...(sp.extraSales || []).map(buildSale)];
 
     return {
       id: generateId('cli'),
@@ -158,21 +206,7 @@ export function createDemoClients() {
       phone: sp.phone,
       notes: '',
       createdAt: daysAgo(sp.days),
-      sales: [
-        {
-          id: generateId('vta'),
-          receiptNumber: saleReceipt,
-          date: daysAgo(sp.days),
-          paymentMethod: sp.method,
-          items: sp.items.map(([description, quantity, unitPrice]) => ({
-            description,
-            quantity,
-            unitPrice,
-          })),
-          payments,
-          lastReminderSentAt: null,
-        },
-      ],
+      sales,
     };
   });
 }

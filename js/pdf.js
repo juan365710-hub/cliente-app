@@ -597,6 +597,66 @@ export function generateUnifiedClientReceiptPDF(client, salesList, settings) {
 
   pdf.y -= clientBoxH + 18;
 
+  // Resumen compacto de cada compra incluida en este comprobante unificado
+  pdf.ensureSpace(48);
+  pdf.drawText('RESUMEN DE CADA COMPRA INCLUIDA', left, pdf.y, {
+    size: 10,
+    bold: true,
+    color: [0.12, 0.25, 0.68],
+  });
+  pdf.y -= 10;
+
+  const colSumSaleX = left + 8;
+  const colSumDateX = left + 150;
+  const colSumTotalX = left + contentW * 0.62;
+  const colSumPaidX = left + contentW * 0.80;
+  const colSumBalX = right - 8;
+
+  const drawUnifiedSalesSummaryHeader = () => {
+    pdf.setFillRGB(0.92, 0.94, 0.98);
+    pdf.drawRect(left, pdf.y - 20, contentW, 20, true, false);
+    pdf.drawText('Compra / Recibo', colSumSaleX, pdf.y - 13, { size: 8.5, bold: true });
+    pdf.drawText('Fecha', colSumDateX, pdf.y - 13, { size: 8.5, bold: true });
+    pdf.drawText('Total compra', colSumTotalX, pdf.y - 13, { size: 8.5, bold: true, align: 'right' });
+    pdf.drawText('Pagado', colSumPaidX, pdf.y - 13, { size: 8.5, bold: true, align: 'right' });
+    pdf.drawText('Saldo', colSumBalX, pdf.y - 13, { size: 8.5, bold: true, align: 'right' });
+    pdf.y -= 22;
+  };
+  drawUnifiedSalesSummaryHeader();
+
+  for (let idx = 0; idx < validSales.length; idx++) {
+    const sale = validSales[idx];
+    if (pdf.ensureSpace(22)) {
+      drawUnifiedSalesSummaryHeader();
+    }
+    const sTotal = getSaleTotal(sale);
+    const sPaid = getSalePaid(sale);
+    const sBal = getSaleBalance(sale);
+    pdf.drawText(`Compra ${idx + 1} · Recibo N° ${sale.receiptNumber || '-'}`, colSumSaleX, pdf.y - 13, {
+      size: 8.8,
+      bold: true,
+    });
+    pdf.drawText(formatDateShort(sale.date), colSumDateX, pdf.y - 13, { size: 8.8 });
+    pdf.drawText(formatMoney(sTotal, cur), colSumTotalX, pdf.y - 13, { size: 8.8, align: 'right' });
+    pdf.drawText(formatMoney(sPaid, cur), colSumPaidX, pdf.y - 13, {
+      size: 8.8,
+      color: [0.06, 0.45, 0.25],
+      align: 'right',
+    });
+    pdf.drawText(formatMoney(sBal, cur), colSumBalX, pdf.y - 13, {
+      size: 8.8,
+      bold: true,
+      color: sBal > 0 ? [0.72, 0.14, 0.14] : [0.06, 0.45, 0.25],
+      align: 'right',
+    });
+    pdf.setStrokeRGB(0.9, 0.92, 0.95);
+    pdf.drawLine(left, pdf.y - 19, right, pdf.y - 19, 0.5);
+    pdf.y -= 19;
+  }
+
+  pdf.y -= 16;
+  pdf.ensureSpace(50);
+
   // Tabla unificada de todos los productos de las compras incluidas
   pdf.drawText('DETALLE UNIFICADO DE PRODUCTOS', left, pdf.y, {
     size: 10,
